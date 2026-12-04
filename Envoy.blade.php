@@ -37,6 +37,7 @@
     pull_code
     run_migrate
     clear_cache
+    generate_site_txt
 @endstory
 
 @story('pull')
@@ -51,6 +52,7 @@
     build_frontend
     run_migrate
     clear_cache
+    generate_site_txt
 @endstory
 
 @task('backup_db')
@@ -140,6 +142,12 @@
     sudo -u www git reset --hard HEAD^
     sudo -u www php artisan optimize:clear
     echo 'Note: migrations NOT rolled back. Manual rollback required if needed.'
+@endtask
+
+@task('generate_site_txt')
+    echo 'Generating robots.txt / llms.txt for current environment...'
+    cd {{ $app_dir }}
+    sudo -u www php artisan site:generate-txt || true
 @endtask
 
 @finished
