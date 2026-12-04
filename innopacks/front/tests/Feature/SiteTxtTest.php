@@ -69,6 +69,29 @@ class SiteTxtTest extends TestCase
     }
 
     #[Test]
+    public function llms_tolerates_locale_array_settings(): void
+    {
+        // Some sites store store_name / meta_description as locale-keyed arrays
+        // (innoshop.com production case); generation must not crash and must
+        // pick the current-locale leaf.
+        config([
+            'inno.system.store_name'       => ['zh-cn' => '多语言站名', 'en' => 'Localized Site'],
+            'inno.system.meta_description' => ['zh-cn' => '多语言描述', 'en' => 'Localized desc'],
+        ]);
+
+        $content = LlmsService::getInstance()->generateDefault();
+
+        $this->assertMatchesRegularExpression('/^# (Localized Site|多语言站名)$/m', $content);
+        $this->assertMatchesRegularExpression('/^> (Localized desc|多语言描述)$/m', $content);
+        $this->assertStringNotContainsString('Array', $content);
+
+        config([
+            'inno.system.store_name'       => null,
+            'inno.system.meta_description' => null,
+        ]);
+    }
+
+    #[Test]
     public function llms_lists_active_catalogs_and_pages(): void
     {
         $content = LlmsService::getInstance()->generateDefault();
