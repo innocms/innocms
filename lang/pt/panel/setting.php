@@ -112,4 +112,18 @@ return [
     'link_picker_choose'             => 'Escolher',
     'link_picker_change'             => 'Alterar',
     'link_picker_clear'              => 'Limpar',
+
+    // Tencent Cloud VOD storage driver
+    'storage_vod_section'             => 'Tencent Cloud VOD',
+    'storage_vod_section_desc'        => 'Configura as credenciais do Tencent Cloud VOD para upload e reprodução de vídeos de cursos',
+    'storage_vod_app_id'              => 'AppID',
+    'storage_vod_app_id_hint'         => 'O ID da aplicação da sua conta Tencent Cloud',
+    'storage_vod_secret_id'           => 'SecretId',
+    'storage_vod_secret_key'          => 'SecretKey',
+    'storage_vod_secret_placeholder'  => 'SecretId / SecretKey',
+    'storage_vod_secret_hint'         => 'Disponível na consola da Tencent Cloud em Access Management → API Keys',
+    'storage_vod_callback_token'      => 'Token de callback',
+    'storage_vod_callback_token_hint' => 'Token usado para verificar assinaturas de callback do VOD',
+    'storage_vod_procedure'           => 'Nome do procedimento',
+    'storage_vod_procedure_hint'      => 'Nome do procedimento acionado após o upload, ex.: SimpleAO',
 ];

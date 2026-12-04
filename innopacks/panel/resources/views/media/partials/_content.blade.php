@@ -4,11 +4,13 @@
       <div class="file-toolbar">
         <el-row type="flex" justify="space-between" align="middle">
           <el-col :span="12">
+            {{-- panel#9：来源切换唯一入口 = 存储配置弹窗（⚙）里的扩展驱动卡片，
+                 顶部不再渲染驱动 tab --}}
             <el-button-group>
               <el-button type="primary" size="small" @click="uploadFile">
                 <el-icon><component :is="'Upload'"></component></el-icon> {{ __('panel/media.upload') }}
               </el-button>
-              <el-button size="small" @click="createFolder">
+              <el-button size="small" v-if="activeSource === 'files' || activeTreeHandler" @click="createFolder">
                 <el-icon><component :is="'FolderAdd'"></component></el-icon> {{ __('panel/media.create_folder') }}
               </el-button>
               @if(ai_enabled())
@@ -17,6 +19,13 @@
               </el-button>
               @endif
             </el-button-group>
+            {{-- panel#14：当前存储位置常显徽标（#9 撤 tab 后唯一常驻来源指示）——
+                 files 态=文件存储驱动名、扩展态=驱动注册名，标签全部来自数据（厂商无关）；
+                 点击直达存储配置弹窗，指示器兼切换入口 --}}
+            <el-tag size="small" effect="plain" class="media-source-tag" @click="storageConfigDialog.visible = true">
+              <el-icon><component :is="'Location'"></component></el-icon>
+              @{{ activeSourceLabel }}
+            </el-tag>
             <el-button-group v-if="isIframeMode">
               <el-button size="small" :type="isMultiSelectMode ? 'primary' : 'default'" @click="toggleMultiSelectMode">
                 <el-icon><component :is="'Check'"></component></el-icon> {{ __('panel/media.multi_select_mode') }}
@@ -34,7 +43,7 @@
             </el-tag>
           </el-col>
           <el-col :span="12" class="file-toolbar-actions">
-            <el-button-group>
+            <el-button-group v-if="activeSource === 'files'">
               <el-button size="small" :disabled="selectedFiles.length !== 1" @click="renameSelectedFile">
                 <el-icon><component :is="'Edit'"></component></el-icon> {{ __('panel/media.rename') }}
               </el-button>
@@ -73,14 +82,15 @@
         </el-row>
       </div>
       <el-row :gutter="0">
-        <!-- Left folder tree -->
-        <el-col :xs="8" :sm="6" :md="5" :lg="4"
+        <!-- Left folder tree（panel#3 扩展态隐藏；panel#12 树能力驱动激活时同样显示——
+             目录语境由驱动句柄 handler.tree 提供，核心保持厂商无关） -->
+        <el-col v-if="activeSource === 'files' || activeTreeHandler" :xs="8" :sm="6" :md="5" :lg="4"
           :xl="3">
           <div class="folder-tree">
             <el-tree ref="folderTree" :key="foldersKey" :data="folders" :props="defaultProps" @node-click="handleNodeClick"
               :highlight-current="true"
               :expand-on-click-node="false" lazy :load="loadTreeNode"
-              :current-node-key="currentFolder ? currentFolder.id : '/'" node-key="id" draggable
+              :current-node-key="currentFolder ? currentFolder.id : '/'" node-key="id" :draggable="activeSource === 'files'"
               :allow-drop="handleAllowDrop" :allow-drag="handleAllowDrag" @node-drag-start="handleDragStart"
               @node-drag-enter="handleDragEnter" @node-drag-leave="handleDragLeave" @node-drag-end="handleNodeDragEnd"
               @node-drop="handleNodeDrop" class="folder-tree-container">
@@ -100,9 +110,9 @@
           </div>
         </el-col>
         <!-- Right file list -->
-        <el-col :xs="16" :sm="18" :md="19" :lg="20"
-          :xl="21" class="media-right">
-          <div class="fm-top-bar">
+        <el-col :xs="listColSpans.xs" :sm="listColSpans.sm" :md="listColSpans.md" :lg="listColSpans.lg"
+          :xl="listColSpans.xl" class="media-right">
+          <div class="fm-top-bar" v-if="activeSource === 'files'">
             <div class="fm-breadcrumb">
               <el-icon class="fm-crumb-lead"><component :is="'FolderOpened'"></component></el-icon>
               <span class="fm-crumb-trail">
@@ -163,7 +173,11 @@
                                 <i class="bi bi-play-circle-fill"></i>
                               </div>
                               <div class="video-thumb">
-                                <i :class="file.icon || 'bi bi-file-earmark-play'"></i>
+                                {{-- 封面缩略（panel#22）：驱动 normalize 可带 cover_url（视频封面，
+                                     通用媒体字段）——有封面渲染缩略图，无封面回退通用图标；播放按钮
+                                     在上不回退（封面与 ▶ 共存）--}}
+                                <img v-if="file.cover_url" :src="file.cover_url" :alt="file.name">
+                                <i v-else :class="file.icon || 'bi bi-file-earmark-play'"></i>
                               </div>
                             </template>
                             <template v-else>
@@ -262,14 +276,20 @@
     <!-- Context menu on file cards -->
     <div class="file-card-context-menu" v-show="contextMenu.visible" :style="contextMenu.style">
       <ul>
-        <li v-if="contextMenu.file && contextMenu.file.media_id" @click="showMediaDetail(contextMenu.file)"><el-icon><component :is="'InfoFilled'"></component></el-icon> {{ __('panel/media.detail') }}</li>
+        <li v-if="contextMenu.file && (contextMenu.file.media_id || activeDetailHandler)" @click="showFileDetail(contextMenu.file)"><el-icon><component :is="'InfoFilled'"></component></el-icon> {{ __('panel/media.detail') }}</li>
         @if(ai_enabled())
         <li v-if="isImageFile(contextMenu.file)" @click="imageToImage(contextMenu.file)"><el-icon><component :is="'MagicStick'"></component></el-icon> {{ __('aicore::media.ai_image_to_image') }}</li>
         @endif
-        <li @click="renameFile"><el-icon><component :is="'Edit'"></component></el-icon> {{ __('panel/media.rename') }}</li>
-        <li @click="deleteFile"><el-icon><component :is="'Delete'"></component></el-icon> {{ __('panel/media.delete') }}</li>
-        <li @click="moveFile"><el-icon><component :is="'Folder'"></component></el-icon> {{ __('panel/media.move_to') }}</li>
-        <li @click="copyFile"><el-icon><component :is="'CopyDocument'"></component></el-icon> {{ __('panel/media.copy_to') }}</li>
+        {{-- 删除按能力收口（cmspacks/panel#20）：扩展源仅当激活驱动声明 delete 能力才放开；
+             移动/复制无对应能力，仍仅 files 源。旧版无守卫会把删除打到本地端点上
+             （假成功 + 同名本地文件误删隐患）。
+             重命名与详情自 panel#28 起同样按能力收口：声明 rename(file, hooks) /
+             detail(file, hooks) 的驱动获得对应菜单项，弹窗/数据语义归驱动，核心厂商无关。 --}}
+
+        <li v-if="activeSource === 'files' || activeRenameHandler" @click="renameFile"><el-icon><component :is="'Edit'"></component></el-icon> {{ __('panel/media.rename') }}</li>
+        <li v-if="activeSource === 'files' || activeDeleteHandler" @click="deleteFile"><el-icon><component :is="'Delete'"></component></el-icon> {{ __('panel/media.delete') }}</li>
+        <li v-if="activeSource === 'files'" @click="moveFile"><el-icon><component :is="'Folder'"></component></el-icon> {{ __('panel/media.move_to') }}</li>
+        <li v-if="activeSource === 'files'" @click="copyFile"><el-icon><component :is="'CopyDocument'"></component></el-icon> {{ __('panel/media.copy_to') }}</li>
       </ul>
     </div>
 
@@ -290,23 +310,27 @@
       </template>
     </el-dialog>
 
-    <!-- Folder context menu -->
+    <!-- Folder context menu（cmspacks/panel#28：扩展态目录右键按能力收口——
+         树能力句柄声明 createFolder/renameFolder/deleteFolder 才渲染对应项
+         （菜单整体出现与否由 showFolderContextMenu 的能力判定把关，无声明不出现）；
+         移动是文件系统语义，仍仅 files 源。弹窗归核心（重命名/新建），确认与
+         端点整单归驱动（删除），与 #20 文件删除同一先例。 -->
     <div v-if="folderContextMenu.visible" class="file-card-context-menu"
       :style="{
           top: folderContextMenu.style.top,
           left: folderContextMenu.style.left
       }">
       <ul>
-        <li @click="createFolderUnder(folderContextMenu.folder)">
+        <li v-if="activeSource === 'files' || activeTreeHandler" @click="createFolderUnder(folderContextMenu.folder)">
           <el-icon><component :is="'FolderAdd'"></component></el-icon> {{ __('panel/media.create_folder') }}
         </li>
-        <li @click="renameFolder">
+        <li v-if="activeSource === 'files' || activeFolderRenameHandler" @click="renameFolder">
           <el-icon><component :is="'Edit'"></component></el-icon> {{ __('panel/media.rename') }}
         </li>
-        <li @click="moveFolder">
+        <li v-if="activeSource === 'files'" @click="moveFolder">
           <el-icon><component :is="'Right'"></component></el-icon> {{ __('panel/media.move_to') }}
         </li>
-        <li @click="deleteFolder">
+        <li v-if="activeSource === 'files' || activeFolderDeleteHandler" @click="deleteFolder">
           <el-icon><component :is="'Delete'"></component></el-icon> {{ __('panel/media.delete') }}
         </li>
       </ul>
@@ -382,6 +406,34 @@
           </div>
         </div>
       </div>
+      {{-- panel#9：扩展驱动卡片（blade 层 @if，无注册时连标记都不落 DOM）。
+           选择值走 'driver:' 前缀命名空间，与文件系统驱动的裸值隔离——
+           确认时据此分流：扩展卡片只切媒体库数据源，绝不写 media_driver。
+           desc 用 Blade 明文翻译（Vue 表达式调不了 __）。 --}}
+      @if (!empty($extraDrivers))
+      <div class="storage-card-grid extension-driver-grid">
+        <div
+          v-for="driver in extraDrivers"
+          :key="driver.key"
+          :class="['storage-card', { 'is-selected': storageConfigDialog.driver === 'driver:' + driver.key }]"
+          @click="storageConfigDialog.driver = 'driver:' + driver.key"
+        >
+          <div class="storage-card-icon">
+            <el-icon><component :is="'Cloudy'"></component></el-icon>
+          </div>
+          <div class="storage-card-body">
+            <div class="storage-card-name">@{{ driver.label }}</div>
+            <div class="storage-card-desc">{{ __('panel/media.extra_driver_card_desc') }}</div>
+          </div>
+          <div v-if="storageConfigDialog.driver === 'driver:' + driver.key" class="storage-card-check">
+            <el-icon><component :is="'Check'"></component></el-icon>
+          </div>
+          <div class="storage-card-current" v-if="activeSource === driver.key && storageConfigDialog.driver !== 'driver:' + driver.key">
+            {{ __('panel/media.storage_current') }}
+          </div>
+        </div>
+      </div>
+      @endif
       <template #footer>
       <span class="storage-dialog-footer">
         <a href="{{ route('panel.settings.index') }}?tab=tab-setting-storage" target="_blank" class="storage-settings-link">
@@ -497,6 +549,18 @@
             </div>
           </div>
         </template>
+      </div>
+    </el-drawer>
+    <!-- Extension Detail Drawer（cmspacks/panel#28）：通用 KV 抽屉——驱动 detail 能力
+         返回 {title, rows:[{label, value}]}，核心只渲染不解释语义（厂商无关）；
+         与 media_id 详情抽屉完全独立的数据通道。 -->
+    <el-drawer v-model="extDetail.visible" :title="extDetail.title || '{{ __('panel/media.detail') }}'" direction="rtl" size="500px" :destroy-on-close="true">
+      <div v-loading="extDetail.loading" class="media-detail-body">
+        <el-descriptions :column="1" border size="small" class="media-detail-desc">
+          <el-descriptions-item v-for="(row, idx) in extDetail.rows" :key="idx" :label="row.label">
+            @{{ row.value }}
+          </el-descriptions-item>
+        </el-descriptions>
       </div>
     </el-drawer>
   </div>

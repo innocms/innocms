@@ -114,4 +114,18 @@ return [
     'link_picker_choose'           => '选择',
     'link_picker_change'           => '更换',
     'link_picker_clear'            => '清除',
+
+    // Tencent Cloud VOD storage driver
+    'storage_vod_section'             => '腾讯云点播（VOD）',
+    'storage_vod_section_desc'        => '配置腾讯云点播凭证，用于课程视频的上传与播放',
+    'storage_vod_app_id'              => 'AppID',
+    'storage_vod_app_id_hint'         => '腾讯云账号的应用 ID',
+    'storage_vod_secret_id'           => 'SecretId',
+    'storage_vod_secret_key'          => 'SecretKey',
+    'storage_vod_secret_placeholder'  => 'SecretId / SecretKey',
+    'storage_vod_secret_hint'         => '在腾讯云控制台「访问管理 → API 密钥管理」中获取',
+    'storage_vod_callback_token'      => '回调令牌',
+    'storage_vod_callback_token_hint' => '用于校验点播回调签名的令牌',
+    'storage_vod_procedure'           => '处理流程名',
+    'storage_vod_procedure_hint'      => '上传完成后触发的事件处理流程名称（如 SimpleAO）',
 ];

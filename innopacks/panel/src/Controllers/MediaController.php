@@ -9,6 +9,8 @@
 
 namespace InnoCMS\Panel\Controllers;
 
+use InnoCMS\Panel\Events\MediaDriversCollecting;
+
 class MediaController extends BaseController
 {
     /**
@@ -21,6 +23,11 @@ class MediaController extends BaseController
         $request           = request();
         $mediaDriver       = system_setting('media_driver', 'local');
 
+        // 扩展驱动收集（cmspacks/panel#3）：插件经本事件注册媒体库额外来源 tab
+        // （key/label/js_url），核心不做任何厂商识别；无监听 = 空数组 = 渲染零差异
+        $collecting = new MediaDriversCollecting;
+        event($collecting);
+
         return [
             'isIframe'        => $request->header('X-Iframe') === '1',
             'multiple'        => $request->query('multiple') === '1',
@@ -29,6 +36,7 @@ class MediaController extends BaseController
             'driver'          => $mediaDriver,
             'title'           => $mediaDriver !== 'local' ? trans('panel/media.cloud_title') : trans('panel/media.root_name'),
             'enabled_drivers' => $this->getEnabledDrivers(),
+            'extra_drivers'   => $collecting->drivers(),
             'config'          => [
                 'driver'   => $mediaDriver,
                 'endpoint' => system_setting("storage_{$mediaDriver}_endpoint", system_setting('storage_endpoint', '')),

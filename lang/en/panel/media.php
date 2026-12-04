@@ -145,4 +145,8 @@ return [
     'cloud_size'                    => 'Cloud Size',
     'cloud_synced'                  => 'Synced',
     'cloud_missing'                 => 'Missing on cloud',
+
+    'cloud_title'            => 'Cloud storage',
+    'driver_script_missing'  => 'The selected storage driver has no handler script',
+    'extra_driver_card_desc' => 'This driver is configured in Settings → Storage',
 ];

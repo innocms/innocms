@@ -149,4 +149,8 @@ return [
     'cloud_size'            => '클라우드 크기',
     'cloud_synced'          => '동기화됨',
     'cloud_missing'         => '클라우드에 없음',
+
+    'cloud_title'            => '클라우드 스토리지',
+    'driver_script_missing'  => '선택한 스토리지 드라이버에 처리 스크립트가 없습니다',
+    'extra_driver_card_desc' => '이 드라이버는 설정 → 스토리지에서 구성됩니다',
 ];

@@ -113,4 +113,18 @@ return [
     'link_picker_choose'             => '선택',
     'link_picker_change'             => '변경',
     'link_picker_clear'              => '지우기',
+
+    // Tencent Cloud VOD storage driver
+    'storage_vod_section'             => 'Tencent Cloud VOD',
+    'storage_vod_section_desc'        => '강좌 영상 업로드 및 재생을 위한 Tencent Cloud VOD 자격 증명을 구성합니다',
+    'storage_vod_app_id'              => 'AppID',
+    'storage_vod_app_id_hint'         => 'Tencent Cloud 계정의 애플리케이션 ID',
+    'storage_vod_secret_id'           => 'SecretId',
+    'storage_vod_secret_key'          => 'SecretKey',
+    'storage_vod_secret_placeholder'  => 'SecretId / SecretKey',
+    'storage_vod_secret_hint'         => 'Tencent Cloud 콘솔의 액세스 관리 → API 키 관리에서 확인할 수 있습니다',
+    'storage_vod_callback_token'      => '콜백 토큰',
+    'storage_vod_callback_token_hint' => 'VOD 콜백 서명 검증에 사용되는 토큰',
+    'storage_vod_procedure'           => '처리 절차 이름',
+    'storage_vod_procedure_hint'      => '업로드 후 트리거되는 처리 절차 이름(예: SimpleAO)',
 ];

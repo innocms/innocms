@@ -138,4 +138,8 @@ return [
     'cloud_size'                    => 'Dimensione sul cloud',
     'cloud_synced'                  => 'Sincronizzato',
     'cloud_missing'                 => 'Assente sul cloud',
+
+    'cloud_title'            => 'Archiviazione cloud',
+    'driver_script_missing'  => 'Il driver di archiviazione selezionato non ha uno script di gestione',
+    'extra_driver_card_desc' => 'Questo driver si configura in Impostazioni → Archiviazione',
 ];

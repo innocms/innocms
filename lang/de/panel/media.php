@@ -146,4 +146,8 @@ return [
     'cloud_size'            => 'Größe in der Cloud',
     'cloud_synced'          => 'Synchronisiert',
     'cloud_missing'         => 'Fehlt in der Cloud',
+
+    'cloud_title'            => 'Cloud-Speicher',
+    'driver_script_missing'  => 'Für den gewählten Speichertreiber fehlt ein Handler-Skript',
+    'extra_driver_card_desc' => 'Dieser Treiber wird unter Einstellungen → Speicher konfiguriert',
 ];

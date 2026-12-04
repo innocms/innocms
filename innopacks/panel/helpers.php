@@ -9,6 +9,7 @@
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
+use InnoCMS\Panel\Events\HeaderItemsCollecting;
 use InnoCMS\Panel\Repositories\LocaleRepo;
 use InnoCMS\Panel\Services\TranslatorService;
 
@@ -201,5 +202,23 @@ if (! function_exists('panel_link_parse')) {
     function panel_link_parse(array|string|null $stored): array
     {
         return entity_link_enrich(entity_link_normalize($stored));
+    }
+}
+
+if (! function_exists('panel_header_items')) {
+    /**
+     * Collect panel header items from the HeaderItemsCollecting event.
+     *
+     * Plugins listen on the event and addItem(view, data) to register partial
+     * views rendered on the right side of every panel page header.
+     *
+     * @return array<int, array{view: string, data: array<string, mixed>}>
+     */
+    function panel_header_items(): array
+    {
+        $collecting = new HeaderItemsCollecting;
+        event($collecting);
+
+        return $collecting->items();
     }
 }

@@ -113,4 +113,18 @@ return [
     'link_picker_choose'             => '選択',
     'link_picker_change'             => '変更',
     'link_picker_clear'              => 'クリア',
+
+    // Tencent Cloud VOD storage driver
+    'storage_vod_section'             => 'Tencent Cloud VOD',
+    'storage_vod_section_desc'        => 'コース動画のアップロードと再生のための Tencent Cloud VOD 認証情報を設定します',
+    'storage_vod_app_id'              => 'AppID',
+    'storage_vod_app_id_hint'         => 'Tencent Cloud アカウントのアプリケーション ID',
+    'storage_vod_secret_id'           => 'SecretId',
+    'storage_vod_secret_key'          => 'SecretKey',
+    'storage_vod_secret_placeholder'  => 'SecretId / SecretKey',
+    'storage_vod_secret_hint'         => 'Tencent Cloud コンソールの「アクセス管理 → API キー管理」で取得できます',
+    'storage_vod_callback_token'      => 'コールバックトークン',
+    'storage_vod_callback_token_hint' => 'VOD コールバック署名の検証に使用するトークン',
+    'storage_vod_procedure'           => '処理プロシージャ名',
+    'storage_vod_procedure_hint'      => 'アップロード後に実行される処理プロシージャ名（例：SimpleAO）',
 ];

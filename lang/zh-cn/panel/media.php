@@ -145,4 +145,8 @@ return [
     'cloud_size'                    => '云端大小',
     'cloud_synced'                  => '已同步',
     'cloud_missing'                 => '云端不存在',
+
+    'cloud_title'            => '云存储',
+    'driver_script_missing'  => '该存储驱动缺少对应的处理脚本',
+    'extra_driver_card_desc' => '该驱动的参数在后台「设置 → 存储设置」中维护',
 ];

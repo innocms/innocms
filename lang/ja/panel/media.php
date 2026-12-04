@@ -149,4 +149,8 @@ return [
     'cloud_size'            => 'クラウド上のサイズ',
     'cloud_synced'          => '同期済み',
     'cloud_missing'         => 'クラウドに存在しません',
+
+    'cloud_title'            => 'クラウドストレージ',
+    'driver_script_missing'  => '選択されたストレージドライバーには処理スクリプトがありません',
+    'extra_driver_card_desc' => 'このドライバーは「設定 → ストレージ」で設定します',
 ];

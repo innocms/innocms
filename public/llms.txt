@@ -1,0 +1,7 @@
+﻿# InnoCMS
+
+## Links
+
+- [Home](http://innocms.test)
+- [Sitemap XML](http://innocms.test/sitemap.xml)
+

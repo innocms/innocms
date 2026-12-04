@@ -10,6 +10,7 @@
 
 @prepend('header')
   @php($enabledDrivers = $enabled_drivers ?? ['local'])
+  @php($extraDrivers = $extra_drivers ?? [])
   @php($mediaConfig = $config ?? [])
   <meta name="api-token" content="{{ auth()->user()->api_token ?? '' }}">
   <script>
@@ -19,12 +20,17 @@
       bucket: '{{ $mediaConfig['bucket'] ?? '' }}',
       baseUrl: '{{ $mediaConfig['baseUrl'] ?? config('app.url') }}',
       enabledDrivers: @json($enabledDrivers),
+      extraDrivers: @json($extraDrivers),
       multiple: {{ ($multiple ?? false) ? 'true' : 'false' }},
       type: '{{ $type ?? 'all' }}',
       uploadMaxFileSize: '{{ $uploadMaxFileSize ?? "unknown" }}',
       postMaxSize: '{{ $postMaxSize ?? "unknown" }}'
     });
   </script>
+  {{-- 扩展驱动 JS（cmspacks/panel#3）：每个注册驱动一个 script 标签；零注册零渲染 --}}
+  @foreach ($extraDrivers as $extraDriver)
+    <script src="{{ $extraDriver['js_url'] }}"></script>
+  @endforeach
 @endprepend
 
 @include('panel::media.partials._header')

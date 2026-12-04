@@ -3,6 +3,7 @@
   <script src="{{ asset('vendor/cropper/cropper.min.js') }}"></script>
 
   @php($enabledDrivers = $enabled_drivers ?? ['local'])
+  @php($extraDrivers = $extra_drivers ?? [])
   <script>
     // Get config from URL params
     const urlParams = new URLSearchParams(window.location.search);
@@ -15,11 +16,16 @@
       bucket: '{{ $config['bucket'] }}',
       baseUrl: '{{ $config['baseUrl'] }}',
       enabledDrivers: @json($enabledDrivers),
+      extraDrivers: @json($extraDrivers),
       enableCrop: {{ system_setting('media_enable_crop', false) ? 'true' : 'false' }},
       uploadMaxFileSize: '{{ $uploadMaxFileSize ?? "unknown" }}',
       postMaxSize: '{{ $postMaxSize ?? "unknown" }}'
     };
   </script>
+  {{-- 扩展驱动 JS（cmspacks/panel#3）：每个注册驱动一个 script 标签；零注册零渲染 --}}
+  @foreach ($extraDrivers as $extraDriver)
+    <script src="{{ $extraDriver['js_url'] }}"></script>
+  @endforeach
 
   <script>
     // HTTP request wrapper

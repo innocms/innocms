@@ -149,4 +149,8 @@ return [
     'cloud_size'            => 'Taille dans le cloud',
     'cloud_synced'          => 'Synchronisé',
     'cloud_missing'         => 'Absent du cloud',
+
+    'cloud_title'            => 'Stockage cloud',
+    'driver_script_missing'  => "Le pilote de stockage sélectionné n'a pas de script de gestion",
+    'extra_driver_card_desc' => 'Ce pilote se configure dans Réglages → Stockage',
 ];

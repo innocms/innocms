@@ -4,11 +4,16 @@
       created() {},
       mounted() {
         try { this.showFolders = localStorage.getItem('media_show_folders') === '1'; } catch (e) {}
-        this.loadFolders();
 
         this.getStorageConfig();
 
         this.loadMediaStats();
+
+        // 源解析先于首次加载（panel#24）：记忆 > 语境 > 兜底 files——解析后 loadFolders
+        // 一次取对树+列表（旧版语境选中排在 loadFolders 之后且只翻标签不重载，
+        // 标签已是扩展源、列表还是 files 数据的错态）
+        this.resolveSource();
+        this.loadFolders();
       },
       data() {
         return {
@@ -55,6 +60,14 @@
             saving: false,
             data: null,
             altDraft: '',
+          },
+          // 扩展详情通用 KV 抽屉（cmspacks/panel#28）：驱动 detail 能力返回
+          // {title, rows:[{label, value}]}，核心只渲染不解释语义
+          extDetail: {
+            visible: false,
+            loading: false,
+            title: '',
+            rows: [],
           },
           uploadDialog: {
             visible: false
@@ -140,6 +153,10 @@
             driver: 'local',
             currentDriver: 'local',
           },
+          // 扩展驱动（cmspacks/panel#3）：核心不认识任何厂商，list/upload/normalize 全委托
+          // window.mediaExtraDrivers[key]（驱动 JS 自行注册）；缺省 activeSource 恒为 files
+          extraDrivers: window.mediaConfig.extraDrivers || [],
+          activeSource: 'files',
           storageOptions: [
             {
               value: 'local',
@@ -208,11 +225,148 @@
           }
           return items;
         },
+        // 扩展驱动态左树隐藏 → 文件列表占满整行（cmspacks/panel#3；
+        // panel#12 树能力驱动激活时左树显示 → 列宽与 files 态一致）
+        listColSpans() {
+          return this.activeSource === 'files' || this.activeTreeHandler
+            ? { xs: 16, sm: 18, md: 19, lg: 20, xl: 21 }
+            : { xs: 24, sm: 24, md: 24, lg: 24, xl: 24 };
+        },
+        // 树能力判定（cmspacks/panel#12）：驱动句柄含 tree 函数才开左树/新建文件夹，
+        // 目录语境（树数据/懒加载/创建/列表过滤/上传归类）全部委托驱动句柄，
+        // 核心保持厂商无关——无树能力句柄维持平铺形态。
+        activeTreeHandler() {
+          if (this.activeSource === 'files') return null;
+          const handler = (window.mediaExtraDrivers || {})[this.activeSource] || null;
+          return handler && typeof handler.tree === 'function' ? handler : null;
+        },
+        // 删除能力判定（cmspacks/panel#20）：驱动句柄含 delete 函数才放开右键删除入口。
+        // 菜单 v-if 与删除委托必须同一来源（本 computed）——防「菜单出现但点击落旧路径」：
+        // 旧路径走核心本地文件端点，对扩展驱动资产是无源删除（假成功 + 同名本地文件误删隐患）。
+        // files 态恒 null（activeExtraDriver 对 files 返回 null），菜单靠「files ||」前半句直通。
+        activeDeleteHandler() {
+          const handler = this.activeExtraDriver();
+          return handler && typeof handler.delete === 'function' ? handler : null;
+        },
+        // 详情能力判定（cmspacks/panel#28）：驱动句柄含 detail(file, hooks) 函数才放开
+        // 「详情」菜单项；核心开通用 KV 抽屉渲染驱动返回的 {title, rows}，语义归驱动。
+        activeDetailHandler() {
+          const handler = this.activeExtraDriver();
+          return handler && typeof handler.detail === 'function' ? handler : null;
+        },
+        // 文件重命名能力判定（cmspacks/panel#28）：驱动句柄含 rename(file, hooks) 函数
+        // 才放开「重命名」；弹窗与端点整单归驱动（与 #20 删除同一先例）。
+        activeRenameHandler() {
+          const handler = this.activeExtraDriver();
+          return handler && typeof handler.rename === 'function' ? handler : null;
+        },
+        // 目录管理能力判定（cmspacks/panel#28）：目录语境本就来自 handler.tree（#12），
+        // 目录管理能力判定挂同一树能力句柄——声明 renameFolder/deleteFolder 才放开
+        // 对应右键菜单项；菜单与委托同一来源，防「菜单出现但点击落旧路径」中间态。
+        activeFolderRenameHandler() {
+          const treeHandler = this.activeTreeHandler;
+          return treeHandler && typeof treeHandler.renameFolder === 'function' ? treeHandler : null;
+        },
+        activeFolderDeleteHandler() {
+          const treeHandler = this.activeTreeHandler;
+          return treeHandler && typeof treeHandler.deleteFolder === 'function' ? treeHandler : null;
+        },
+        // 当前存储位置标签（cmspacks/panel#14）：#9 撤 tab 后唯一常驻来源指示。
+        // files 态按 currentDriver 查 storageOptions 取驱动名；扩展态按 activeSource
+        // 查 extraDrivers 取注册名；查无结果回落原始值不空白——标签全部来自数据，
+        // 核心不硬编码任何厂商名。files 态切换走整页 reload（挂载重拉自动跟变），
+        // 扩展态 activeSource 响应式跟变。
+        activeSourceLabel() {
+          if (this.activeSource === 'files') {
+            const current = this.storageConfigDialog.currentDriver || 'local';
+            const option = this.storageOptions.find(item => item.value === current);
+            return option ? option.label : current;
+          }
+          const driver = (this.extraDrivers || []).find(item => item.key === this.activeSource);
+          return driver ? driver.label : this.activeSource;
+        },
+      },
+      // 弹窗打开时预选当前源卡片（cmspacks/panel#24）：files 态回填全局驱动名、
+      // 扩展态回填 driver: 前缀——只在打开瞬间同步，弹窗内不反向联动。
+      watch: {
+        'storageConfigDialog.visible'(visible) {
+          if (visible) {
+            this.syncStorageDialogDriver();
+          }
+        },
       },
       methods: {
         refreshAll() {
           this.refreshFolders();
           this.loadFiles();
+        },
+        // ===== 扩展驱动委托（cmspacks/panel#3）：核心只做接缝，厂商语义全在驱动 JS =====
+        activeExtraDriver() {
+          if (this.activeSource === 'files') return null;
+          return (window.mediaExtraDrivers || {})[this.activeSource] || null;
+        },
+        // ===== 存储源记忆（cmspacks/panel#24）：优先级 = 记忆 > 语境 > 兜底 files =====
+        // 记忆键按媒体类型分键（video/image/all 互不踩）；回写只认弹窗显式确认
+        //（rememberSource 只在 saveStorageConfig 两分支被调），自动解析永不回写，
+        // 避免语境自动选中自我强化成永久记忆。
+        sourceMemoryKey() {
+          return 'media_last_source_' + (this.fileType || 'all');
+        },
+        readStoredSource() {
+          try { return localStorage.getItem(this.sourceMemoryKey()); } catch (e) { return null; }
+        },
+        // 记忆合法性三重校验：mediaConfig 已声明 + 句柄已加载 +（选择器语境）
+        // contexts 命中当前类型。files 恒合法（显式回 files 压过语境默认）；
+        // type=all 独立页放宽为已注册即可；校验失败静默回落 files 且不清记忆——
+        // 驱动重新启用后记忆应能恢复。
+        isSourceRestorable(key) {
+          if (key === 'files') return true;
+          const declared = (this.extraDrivers || []).find(d => d.key === key);
+          if (!declared) return false;
+          if (!(window.mediaExtraDrivers || {})[key]) return false;
+          if (this.fileType === 'all') return true;
+          return Array.isArray(declared.contexts) && declared.contexts.includes(this.fileType);
+        },
+        // 源解析（挂在首次 loadFolders 之前）：先记忆、再语境（panel#6 契约——
+        // 声明 contexts 且命中当前 fileType、句柄已注册 → 自动选中）、最后兜底
+        // files（activeSource 初值，image 等无声明语境永不被视频源劫持）。
+        resolveSource() {
+          const wanted = this.readStoredSource();
+          if (wanted === 'files') { this.activeSource = 'files'; return; }
+          if (wanted && this.isSourceRestorable(wanted)) { this.activeSource = wanted; return; }
+          const contextual = (this.extraDrivers || []).find(
+            d => Array.isArray(d.contexts) && d.contexts.includes(this.fileType)
+          );
+          if (contextual && (window.mediaExtraDrivers || {})[contextual.key]) {
+            this.activeSource = contextual.key;
+          }
+        },
+        // 弹窗打开预选当前源卡片：扩展态带 driver: 前缀命名空间（与文件系统
+        // 驱动裸值隔离），files 态用全局驱动名——旧版恒 local，扩展态高亮错位。
+        syncStorageDialogDriver() {
+          this.storageConfigDialog.driver = this.activeSource === 'files'
+            ? (this.storageConfigDialog.currentDriver || 'local')
+            : 'driver:' + this.activeSource;
+        },
+        // 记忆回写唯一入口：只允许显式确认路径调用（saveStorageConfig 两分支）。
+        rememberSource(key) {
+          try { localStorage.setItem(this.sourceMemoryKey(), key); } catch (e) {}
+        },
+        // 扩展驱动句柄获取（带响亮失败守卫）：驱动 tab 已选中但脚本没注册句柄
+        // （部署缺件/加载失败/浏览器缓存旧页）→ 明确报错并返回 null，
+        // 绝不允许调用方静默回落 files 数据源——回落会把 COS 文件冒充成
+        // 扩展驱动资产，上传也跟着传错存储（prod 实锤过一次）
+        requireExtraDriver() {
+          const handler = this.activeExtraDriver();
+          if (!handler) {
+            this.$message.error('{{ __("panel/media.driver_script_missing") }}');
+          }
+          return handler;
+        },
+        normalizeFile(file) {
+          const handler = this.activeExtraDriver();
+          if (handler && handler.normalize) return handler.normalize(file);
+          return file;
         },
         toggleShowFolders() {
           this.showFolders = !this.showFolders;
@@ -227,6 +381,26 @@
           this.updateUploadPath();
         },
         uploadFile() {
+          // 守卫只在扩展源调用：files 态句柄恒 null，无条件调用会对纯文件用户误报红 toast
+          const handler = this.activeSource !== 'files' ? this.requireExtraDriver() : null;
+          if (this.activeSource !== 'files' && !handler) {
+            // 驱动脚本未加载：requireExtraDriver 已报错，这里终止，禁止走核心上传弹窗（会把文件传进当前存储）
+            return;
+          }
+          if (handler && handler.upload) {
+            // 扩展驱动态：驱动自行处理选文件/签名/直传/进度，核心只给反馈 hooks
+            handler.upload({
+              folder: this.currentFolder ? this.currentFolder.path : '/',
+              done: () => {
+                this.$message.success('{{ __("panel/media.upload_success") }}');
+                this.loadFiles();
+              },
+              fail: (err) => {
+                this.$message.error((err && err.message) || '{{ __("panel/media.upload_failed") }}');
+              },
+            });
+            return;
+          }
           this.updateUploadPath();
           this.uploadDialog.visible = true;
         },
@@ -248,6 +422,29 @@
           }
 
           const target = this.folderDialog.form.parent_id || (this.currentFolder ? this.currentFolder.path : '/');
+
+          // 树能力驱动（cmspacks/panel#12）：新建文件夹委托 handler.createFolder，核心不碰 media/directories
+          const treeHandler = this.activeTreeHandler;
+          if (treeHandler) {
+            Promise.resolve(treeHandler.createFolder({
+              parent_id: target,
+              name: this.folderDialog.form.name,
+            })).then(() => {
+              this.$message.success("{{ __('panel/media.create_success') }}");
+              this.folderDialog.visible = false;
+              this.folderDialog.form.name = '';
+              // 对齐 files 源「建完进目录+重展开」体验：记住目标语境 → loadFolders
+              // 恢复到目标并刷新列表 → 逐级展开树链路，新建子目录立即可见
+              // （只 loadFolders 会收起回顶层，新目录藏在父级里像「消失了」）
+              this.saveCurrentPath(target);
+              this.loadFolders();
+              this.$nextTick(() => this.expandTreeHandlerPath(target));
+            }).catch(err => {
+              this.$message.error((err && err.message) || "{{ __('panel/media.create_fail') }}");
+            });
+            return;
+          }
+
           http.post('media/directories', {
             name: this.folderDialog.form.name,
             parent_id: target
@@ -320,7 +517,7 @@
             if (window.mediaConfig.multiple) {
               this.toggleFileSelect(file);
             } else {
-              window.parent.mediaCallback(file);
+              window.parent.mediaCallback(this.normalizeFile(file));
               parent.layer.closeAll();
             }
           } else {
@@ -367,7 +564,45 @@
         loadFiles(path = null) {
           this.loading = true;
           const currentPath = path !== null ? path : (this.currentFolder ? this.currentFolder.path : '/');
-          
+
+          // 守卫只在扩展源调用：files 态句柄恒 null，无条件调用会对纯文件用户误报红 toast（本地实锤）
+          const handler = this.activeSource !== 'files' ? this.requireExtraDriver() : null;
+          if (handler && handler.list) {
+            // 扩展驱动态：数据源归驱动（核心 getFiles 扫文件系统列不出外部资产）
+            Promise.resolve(handler.list({
+              page: this.pagination.page,
+              per_page: this.pagination.per_page,
+              type: this.fileType,
+              folder: currentPath
+            }))
+              .then(res => {
+                this.files = (res.items || []).map(file => ({
+                  ...file,
+                  id: file.id || file.file_id || file.path,
+                  selected: false,
+                  preview_url: file.preview_url || file.url,
+                  url: file.url,
+                  origin_url: file.origin_url
+                }));
+                this.pagination.total = res.total || 0;
+              })
+              .catch(err => {
+                this.$message.error((err && err.message) || 'Error');
+              })
+              .finally(() => {
+                this.loading = false;
+              });
+            return;
+          }
+
+          if (this.activeSource !== 'files') {
+            // 驱动脚本未加载：清空列表响亮失败，绝不回落 files 数据源（会把 COS 文件冒充成驱动资产）
+            this.files = [];
+            this.pagination.total = 0;
+            this.loading = false;
+            return;
+          }
+
           const params = {
             page: this.pagination.page,
             per_page: this.pagination.per_page,
@@ -591,15 +826,16 @@
           }
         },
 
-        // Save current path to localStorage (scoped per storage driver —
-        // switching local/COS/OSS resets to root since trees differ)
+        // Save current path to localStorage——语境 key 按源隔离：files 怀文件存储
+        // 驱动名（local/COS/OSS 各自的树互不相干），扩展源怀注册 key（媒体扩展
+        // 驱动的目录语境不与文件存储共用，互不覆盖）。
         saveCurrentPath(path) {
-          try { localStorage.setItem('media_last_path_{{ system_setting("media_driver", "local") }}', path || '/'); } catch(e) {}
+          try { localStorage.setItem('media_last_path_' + (this.activeSource === 'files' ? '{{ system_setting("media_driver", "local") }}' : this.activeSource), path || '/'); } catch(e) {}
         },
 
         // Get last saved path
         getSavedPath() {
-          try { return localStorage.getItem('media_last_path_{{ system_setting("media_driver", "local") }}') || '/'; } catch(e) { return '/'; }
+          try { return localStorage.getItem('media_last_path_' + (this.activeSource === 'files' ? '{{ system_setting("media_driver", "local") }}' : this.activeSource)) || '/'; } catch(e) { return '/'; }
         },
 
         // Recursively find node by path
@@ -629,6 +865,28 @@
         loadFolders() {
           const savedPath = this.getSavedPath();
           this.currentFolder = { id: savedPath, name: savedPath === '/' ? '/' : savedPath.split('/').filter(Boolean).pop(), path: savedPath };
+
+          // 树能力驱动（cmspacks/panel#12）：全量树由 handler.tree 提供，核心不碰 media/folders
+          const treeHandler = this.activeTreeHandler;
+          if (treeHandler) {
+            Promise.resolve(treeHandler.tree({ type: this.fileType }))
+              .then(res => {
+                this.folders = Array.isArray(res) ? res : ((res && res.items) || []);
+                this.loadFiles(savedPath);
+                // 恢复上次目录语境：逐级展开到 savedPath（与新建目录后的展开复用
+                // 同一实现）——否则树收起在顶层，藏在父级里的子目录「看不见」
+                if (savedPath && savedPath !== '/') {
+                  this.$nextTick(() => this.expandTreeHandlerPath(savedPath));
+                }
+              })
+              .catch(err => {
+                this.$message.error((err && err.message) || 'Error');
+                this.loadFiles(savedPath);
+              });
+            this.updateUploadPath();
+            return;
+          }
+
           this.loadFiles(savedPath);
           this.updateUploadPath();
 
@@ -648,6 +906,49 @@
             // At root, expand root node to show first-level directories
             this.$nextTick(() => this.expandToPath('/'));
           }
+        },
+
+        // 树能力驱动专用：新建目录后逐级展开到目标路径（lazy 树展开即触发
+        // loadTreeNode 委托驱动取子级）。节点 id 由驱动自定（files=路径、扩展驱动=
+        // 自有 id），核心不猜 key——展开父级后从已实例化的 childNodes 按
+        // data.path 找下一级；与 files 源 expandToPath（fetchDirectories 预取）平行。
+        async expandTreeHandlerPath(targetPath) {
+          const tree = this.$refs.folderTree;
+          if (!tree || !this.activeTreeHandler || !targetPath || targetPath === '/') return;
+          const segments = targetPath.split('/').filter(Boolean);
+          if (!segments.length) return;
+
+          let parent = tree.getNode('/');
+          if (!parent) return;
+          if (!parent.expanded && typeof parent.expand === 'function') parent.expand();
+
+          let accumulated = '';
+          for (let i = 0; i < segments.length - 1; i++) {
+            accumulated += '/' + segments[i];
+            const node = await this.waitForTreeChild(parent, accumulated);
+            if (!node) return;
+            if (!node.expanded && typeof node.expand === 'function') node.expand();
+            parent = node;
+          }
+
+          const created = await this.waitForTreeChild(parent, targetPath);
+          if (created && created.data && typeof tree.setCurrentKey === 'function') {
+            tree.setCurrentKey(created.data.id);
+          }
+        },
+
+        // 轮询等待父级下指定 path 的子节点实例化（lazy 展开异步 load，8s 上限防死等）
+        waitForTreeChild(parentNode, path) {
+          const started = Date.now();
+          return new Promise(resolve => {
+            const probe = () => {
+              const child = ((parentNode && parentNode.childNodes) || []).find(n => n.data && n.data.path === path);
+              if (child) return resolve(child);
+              if (Date.now() - started > 8000) return resolve(null);
+              setTimeout(probe, 100);
+            };
+            probe();
+          });
         },
 
         // Expand tree to target path: pre-fetch in parallel, then expand level by level
@@ -805,12 +1106,33 @@
             resolve([]);
             return;
           }
+          // 树能力驱动（cmspacks/panel#12）：懒加载委托 handler.tree({parent})
+          const treeHandler = this.activeTreeHandler;
+          if (treeHandler) {
+            Promise.resolve(treeHandler.tree({ parent: node.data.path || '/', type: this.fileType }))
+              .then(res => resolve(Array.isArray(res) ? res : ((res && res.items) || [])))
+              .catch(() => resolve([]));
+            return;
+          }
           const path = node.data.path || '/';
           this.fetchDirectories(path).then(items => resolve(items));
         },
 
         renameFile() {
           const file = this.contextMenu.file;
+          // 扩展源重命名委托（cmspacks/panel#28）：能力句柄存在才到这（菜单 v-if 同源
+          // activeRenameHandler），弹窗与端点整单归驱动——核心不弹通用输入框、不走
+          // media/rename 本地端点；done 后由核心刷新列表。
+          if (this.activeSource !== 'files') {
+            const handler = this.activeRenameHandler;
+            if (!handler) return;
+            this.hideContextMenu();
+            handler.rename(file, {
+              done: () => { this.loadFiles(); },
+              fail: () => {},
+            });
+            return;
+          }
           this.renameDialog.form.file = file;
           const extension = file.name.split('.').pop();
           const nameWithoutExt = file.name.slice(0, -(extension.length + 1));
@@ -858,6 +1180,20 @@
 
         deleteFile() {
           const file = this.contextMenu.file;
+          // 扩展源删除委托（cmspacks/panel#20）：能力句柄存在才到这（菜单 v-if 同源
+          // 判定 activeDeleteHandler），确认弹窗与端点调用整单归驱动——核心不弹通用
+          // 确认、不走 media/files 本地端点（旧版无守卫：扩展源删除打到本地端点，
+          // 对不存在文件无条件成功 → 假「删除成功」，还有同名本地文件误删隐患）
+          if (this.activeSource !== 'files') {
+            const handler = this.activeDeleteHandler;
+            if (!handler) return;
+            this.hideContextMenu();
+            handler.delete([file], {
+              done: () => { this.selectedFiles = []; this.loadFiles(); },
+              fail: () => {},
+            });
+            return;
+          }
           this.$confirm("{{ __('panel/media.delete_file_confirm') }}", "{{ __('panel/media.prompt') }}", {
             confirmButtonText: "{{ __('panel/media.ok') }}",
             cancelButtonText: "{{ __('panel/media.cancel') }}",
@@ -1015,6 +1351,19 @@
 
         // Show folder context menu
         showFolderContextMenu(event, data, node) {
+          if (this.activeSource !== 'files') {
+            // 树能力驱动态（cmspacks/panel#28）：目录右键按能力收口——句柄声明
+            // renameFolder/deleteFolder 之一才出现菜单（#12 无声明维持不出现）；
+            // 菜单项各自再按能力 v-if 收口。#12 旧守卫是整菜单禁用，本票起放开给
+            // 声明了能力的驱动。函数判定（属性存在但非函数不算）。
+            const treeHandler = this.activeTreeHandler;
+            const canManage = treeHandler
+              && (typeof treeHandler.renameFolder === 'function'
+                || typeof treeHandler.deleteFolder === 'function');
+            if (!canManage) {
+              return;
+            }
+          }
           if (data.isRoot) return; // Root node has no context menu
 
           event.preventDefault();
@@ -1047,6 +1396,24 @@
           }
 
           const folder = this.folderRenameDialog.form.folder;
+          // 目录重命名委托（cmspacks/panel#28）：输入弹窗仍归核心（与 files 源同一
+          // 体验），端点与报错归驱动句柄——renameFolder({node, name, done, fail})，
+          // 扩展分支先于本地 media/rename return。
+          if (this.activeSource !== 'files') {
+            const treeHandler = this.activeFolderRenameHandler;
+            if (!treeHandler) return;
+            Promise.resolve(treeHandler.renameFolder({
+              node: folder,
+              name: this.folderRenameDialog.form.newName,
+              done: () => {
+                this.$message.success("{{ __('panel/media.rename_success') }}");
+                this.folderRenameDialog.visible = false;
+                this.refreshFolders();
+              },
+              fail: () => {},
+            }));
+            return;
+          }
           http.post('media/rename', {
             origin_name: folder.path,
             new_name: this.folderRenameDialog.form.newName
@@ -1061,6 +1428,37 @@
 
         deleteFolder() {
           const folder = this.folderContextMenu.folder;
+          // 目录删除委托（cmspacks/panel#28）：扩展态整单归驱动句柄（确认弹窗+端点，
+          // 与 #20 文件删除同一先例）；done 后核心收尾——当前视角在被删目录内则
+          // 回退父级，并刷新树与列表。
+          if (this.activeSource !== 'files') {
+            const treeHandler = this.activeFolderDeleteHandler;
+            if (!treeHandler) return;
+            this.hideFolderContextMenu();
+            Promise.resolve(treeHandler.deleteFolder({
+              node: folder,
+              done: () => {
+                this.$message.success("{{ __('panel/media.delete_success') }}");
+                const cur = this.currentFolder ? this.currentFolder.path : '/';
+                const deleted = folder.path;
+                if (cur === deleted || cur.startsWith(deleted + '/')) {
+                  const parent = deleted.lastIndexOf('/') > 0
+                    ? deleted.substring(0, deleted.lastIndexOf('/'))
+                    : '/';
+                  this.currentFolder = {
+                    id: parent,
+                    name: parent === '/' ? this.rootName : parent.split('/').filter(Boolean).pop(),
+                    path: parent,
+                  };
+                  this.saveCurrentPath(parent);
+                  this.loadFiles(parent);
+                }
+                this.refreshFolders();
+              },
+              fail: () => {},
+            }));
+            return;
+          }
           this.$confirm("{{ __('panel/media.delete_folder_confirm') }}", "{{ __('panel/media.prompt') }}", {
             confirmButtonText: "{{ __('panel/media.ok') }}",
             cancelButtonText: "{{ __('panel/media.cancel') }}",
@@ -1525,7 +1923,7 @@
         handleFileSelect(file) {
           if (this.isIframeMode && window.parent.mediaCallback) {
             if (!this.isMultiSelectMode) {
-              window.parent.mediaCallback(file);
+              window.parent.mediaCallback(this.normalizeFile(file));
               parent.layer.closeAll();
               return;
             }
@@ -1542,16 +1940,42 @@
             const selectedFiles = this.files.filter(file =>
               this.selectedFiles.includes(file.id || file.path)
             );
+            // 扩展驱动态：选中对象先过 normalize（扩展字段原样透传给 picker 回调）
+            const pickedFiles = selectedFiles.map(file => this.normalizeFile(file));
             if (window.mediaConfig.multiple) {
-              window.parent.mediaCallback(selectedFiles);
+              window.parent.mediaCallback(pickedFiles);
             } else {
-              window.parent.mediaCallback(selectedFiles[0]);
+              window.parent.mediaCallback(pickedFiles[0]);
             }
             parent.layer.closeAll();
           }
         },
         saveStorageConfig() {
-          http.post('media/storage_config', { driver: this.storageConfigDialog.driver })
+          // panel#9：弹窗里两类卡片在此分流——
+          // 扩展驱动卡片带 'driver:' 前缀命名空间（与文件系统驱动裸值隔离）：
+          // 只切媒体库数据源并重载列表后 return，绝不落到 http.post——
+          // media/storage_config 写的是 media_driver（全站文件存储开关，图片也走），
+          // 媒体库来源切换不能碰它。
+          const driver = this.storageConfigDialog.driver;
+          if (driver.indexOf('driver:') === 0) {
+            const key = driver.slice(7);
+            this.storageConfigDialog.visible = false;
+            this.activeSource = key;
+            // 显式确认回写记忆（panel#24）：下次同语境打开直接落该源
+            this.rememberSource(key);
+            this.selectedFiles = [];
+            this.pagination.page = 1;
+            // 必须重载左树（loadFolders 内部已含列表刷新）：树能力驱动的树来自
+            // handler.tree——只刷 loadFiles 会让左树挂着 files 源的旧目录树
+            this.loadFolders();
+            return;
+          }
+          // 文件系统驱动：切回 files 数据源再写 media_driver（页面随后整页刷新生效）
+          this.activeSource = 'files';
+          // 显式回 files 同样回写记忆（panel#24）：否则视频语境的语境默认
+          // 会永远压住用户「回到本地」的显式选择
+          this.rememberSource('files');
+          http.post('media/storage_config', { driver: driver })
             .then(res => {
               if (res.success) {
                 this.$message.success(res.message || "{{ __('panel/media.storage_config_saved') }}");
@@ -1634,6 +2058,37 @@
               // silent: stats are nice-to-have
               console.warn('loadMediaStats failed', err);
             });
+        },
+
+        // 详情入口分流（cmspacks/panel#28）：本地媒体（media_id）走既有 showMediaDetail；
+        // 扩展源走 detail 能力句柄——handler.detail(file, {done, fail})，done 收到驱动给的
+        // {title, rows:[{label, value}]}，核心开通用 KV 抽屉渲染，语义归驱动。
+        showFileDetail(file) {
+          if (file && file.media_id) {
+            this.showMediaDetail(file);
+            return;
+          }
+          const handler = this.activeDetailHandler;
+          if (!handler) return;
+          this.hideContextMenu();
+          this.extDetail.visible = true;
+          this.extDetail.loading = true;
+          this.extDetail.title = '';
+          this.extDetail.rows = [];
+          Promise.resolve(handler.detail(file, {
+            done: (data) => {
+              this.extDetail.loading = false;
+              this.extDetail.title = (data && data.title) || '';
+              this.extDetail.rows = (data && data.rows) || [];
+            },
+            fail: () => {
+              this.extDetail.visible = false;
+              this.extDetail.loading = false;
+            },
+          })).catch(() => {
+            this.extDetail.visible = false;
+            this.extDetail.loading = false;
+          });
         },
 
         showMediaDetail(file) {

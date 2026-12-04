@@ -16,6 +16,7 @@
         <option value="obs">{{ __('panel/setting.storage_driver_obs') }}</option>
         <option value="r2">{{ __('panel/setting.storage_driver_r2') }}</option>
         <option value="minio">{{ __('panel/setting.storage_driver_minio') }}</option>
+        <option value="vod">{{ __('panel/setting.storage_vod_section') }}</option>
       </select>
     </x-panel::form.row>
     <div class="text-secondary mb-4">
@@ -79,6 +80,64 @@
       </x-panel::form.row>
       <div class="text-secondary mb-3">
         <small>{{ __('panel/setting.storage_enable_in_media_desc') }}</small>
+      </div>
+
+    </div>
+
+    {{-- 腾讯云 VOD 视频云（cmspacks/panel#8，形态修订 2026-12-01 用户实测反馈）：
+         VOD 作为存储驱动下拉的可选项——选中 VOD 显示本表单（云存储凭证区隐藏）。
+         此下拉只决定「显示哪组配置」，不写 media_driver（全站文件存储切换仍在
+         媒体库存储配置弹窗；VOD 不是文件存储后端，拒收图片）。
+         密钥三项 type=password 且 value 恒空（绝不回显存量值），留空提交 =
+         清除后台值回落站点 .env。随 app-form 整体 PUT panel/settings 落
+         settings 表 space=system（storage_vod_*）。 --}}
+    <div id="vodStorageFields" class="mt-4">
+      <div class="border rounded p-3" data-storage-section="vod">
+        <h6 class="mb-1">{{ __('panel/setting.storage_vod_section') }}</h6>
+        <p class="text-muted small mb-3">{{ __('panel/setting.storage_vod_section_desc') }}</p>
+
+        <x-panel::form.row :title="__('panel/setting.storage_vod_app_id')">
+          <input type="text" name="storage_vod_app_id"
+            value="{{ system_setting('storage_vod_app_id', '') }}"
+            class="form-control" style="max-width: 400px;" autocomplete="off">
+          <div class="text-secondary mt-1"><small>{{ __('panel/setting.storage_vod_app_id_hint') }}</small></div>
+        </x-panel::form.row>
+
+        <x-panel::form.row :title="__('panel/setting.storage_vod_procedure')">
+          <input type="text" name="storage_vod_procedure"
+            value="{{ system_setting('storage_vod_procedure', '') }}"
+            class="form-control" style="max-width: 400px;" autocomplete="off" placeholder="course_hls_v1">
+          <div class="text-secondary mt-1"><small>{{ __('panel/setting.storage_vod_procedure_hint') }}</small></div>
+        </x-panel::form.row>
+
+        <div class="row">
+          <div class="col-md-6">
+            <x-panel::form.row :title="__('panel/setting.storage_vod_secret_id')">
+              <input type="password" name="storage_vod_secret_id" value=""
+                class="form-control" autocomplete="new-password"
+                placeholder="{{ __('panel/setting.storage_vod_secret_placeholder') }}">
+            </x-panel::form.row>
+          </div>
+          <div class="col-md-6">
+            <x-panel::form.row :title="__('panel/setting.storage_vod_secret_key')">
+              <input type="password" name="storage_vod_secret_key" value=""
+                class="form-control" autocomplete="new-password"
+                placeholder="{{ __('panel/setting.storage_vod_secret_placeholder') }}">
+              <div class="text-secondary mt-1"><small>{{ __('panel/setting.storage_vod_secret_hint') }}</small></div>
+            </x-panel::form.row>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col-md-6">
+            <x-panel::form.row :title="__('panel/setting.storage_vod_callback_token')">
+              <input type="password" name="storage_vod_callback_token" value=""
+                class="form-control" autocomplete="new-password"
+                placeholder="{{ __('panel/setting.storage_vod_secret_placeholder') }}">
+              <div class="text-secondary mt-1"><small>{{ __('panel/setting.storage_vod_callback_token_hint') }}</small></div>
+            </x-panel::form.row>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -201,6 +260,9 @@
     };
 
     function populateFields(driver) {
+      // VOD 表单是独立 named input（storage_vod_app_id 等），不走云存储凭证字段
+      // ——否则这里会把 6 个云字段改成 storage_vod_key/secret/... 等杂散键名随表单落库
+      if (driver === 'vod') return;
       var creds = driverCredentials[driver];
       if (!creds) {
         creds = { key: '', secret: '', endpoint: '', bucket: '', region: '', cdn_domain: '', enabled: false };
@@ -223,7 +285,14 @@
       if (driver === 'local') {
         $('#cloudStorageFields').hide();
         $('#storageDriverHint').hide();
+        $('#vodStorageFields').hide();
+      } else if (driver === 'vod') {
+        // VOD：只显示 VOD 配置表单，不显示云存储凭证区（VOD 不是文件存储后端）
+        $('#cloudStorageFields').hide();
+        $('#storageDriverHint').hide();
+        $('#vodStorageFields').show();
       } else {
+        $('#vodStorageFields').hide();
         populateFields(driver);
         $('#cloudStorageFields').show();
         if (hintConfig) {
@@ -243,7 +312,7 @@
     // When enable toggle changes, update the per-driver hidden input
     $('#storage_driver_enabled').on('change', function() {
       var driver = $('#storage_driver_select').val();
-      if (driver === 'local') return;
+      if (driver === 'local' || driver === 'vod') return;
       var checked = $(this).is(':checked');
       $('input[name="storage_' + driver + '_enabled"]').val(checked ? '1' : '0');
     });

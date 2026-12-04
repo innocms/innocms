@@ -146,4 +146,8 @@ return [
     'cloud_size'            => 'Tamanho na nuvem',
     'cloud_synced'          => 'Sincronizado',
     'cloud_missing'         => 'Ausente na nuvem',
+
+    'cloud_title'            => 'Armazenamento em nuvem',
+    'driver_script_missing'  => 'O driver de armazenamento selecionado não tem script de tratamento',
+    'extra_driver_card_desc' => 'Este driver é configurado em Definições → Armazenamento',
 ];

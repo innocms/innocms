@@ -429,6 +429,12 @@ $fm-text-secondary: #909399;
   color: $fm-text-secondary;
 }
 
+/* 封面缩略（panel#22）：cover 撑满缩略区（裁切不留白），其余继承 .file-thumb img */
+.video-thumb img {
+  object-fit: cover;
+  border-radius: 6px;
+}
+
 .file-card:hover .video-thumb i,
 .file-card:hover .file-icon-default i {
   color: $fm-primary;
@@ -973,6 +979,10 @@ $fm-text-secondary: #909399;
   display: grid;
   grid-template-columns: 1fr;
   gap: 10px;
+}
+
+.storage-card-grid.extension-driver-grid {
+  margin-top: 14px;
 }
 
 .storage-card {
@@ -1688,6 +1698,15 @@ $fm-text-secondary: #909399;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* 当前存储位置徽标（panel#14）：常显指示 + 点击直达存储配置弹窗 */
+.media-source-tag {
+  margin-left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
 }
 
 .media-detail-body {

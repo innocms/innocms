@@ -2,6 +2,10 @@
   <div></div>
   <div class="d-flex">
 
+    @foreach (panel_header_items() as $headerItem)
+      @include($headerItem['view'], $headerItem['data'])
+    @endforeach
+
     <div class="header-item dropdown d-flex align-items-center d-none d-lg-flex">
       <div class="wh-20 me-2"><img src="{{ image_origin('images/flags/'. panel_locale_code().'.svg') }}" class="img-fluid"></div>
       <span class="">{{ current_panel_locale()['name'] }} <i class="bi bi-chevron-down"></i></span>

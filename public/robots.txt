@@ -1,2 +1,6 @@
-User-agent: *
-Disallow:
+﻿User-agent: *
+Allow: /
+Disallow: /panel/
+Disallow: /api/
+
+Sitemap: http://innocms.test/sitemap.xml
