@@ -17,6 +17,7 @@ use Illuminate\View\FileViewFinder;
 use InnoCMS\Common\Middleware\ContentFilterHook;
 use InnoCMS\Common\Middleware\EventActionHook;
 use InnoCMS\Common\Middleware\VisitTrackingMiddleware;
+use InnoCMS\Front\Console\GenerateSiteTxtCommand;
 use InnoCMS\Front\Console\ThemeCommand;
 use InnoCMS\Front\Console\ThemeDemoCommand;
 use InnoCMS\Front\Middleware\GlobalDataMiddleware;
@@ -35,6 +36,7 @@ class FrontServiceProvider extends ServiceProvider
         // Registered in register() so the commands stay usable regardless of
         // the install lock state checked inside boot().
         $this->commands([
+            GenerateSiteTxtCommand::class,
             ThemeCommand::class,
             ThemeDemoCommand::class,
         ]);

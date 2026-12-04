@@ -106,4 +106,8 @@ Route::middleware($middlewares)->group(function () {
     Route::get('/media/media/{id}', [PanelApiControllers\MediaController::class, 'getMediaDetail'])->name('media.media_detail');
     Route::patch('/media/media/{id}', [PanelApiControllers\MediaController::class, 'updateMedia'])->name('media.media_update');
     Route::get('/media/stats', [PanelApiControllers\MediaController::class, 'getMediaStats'])->name('media.stats');
+
+    // Settings
+    Route::get('/settings', [PanelApiControllers\SettingController::class, 'index'])->name('settings.index');
+    Route::put('/settings', [PanelApiControllers\SettingController::class, 'update'])->name('settings.update');
 });

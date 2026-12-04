@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
 use InnoCMS\Aicore\Services\ProviderRegistry;
 use InnoCMS\Common\Repositories\SettingRepo;
 use InnoCMS\Common\Services\GeoLite2Service;
+use InnoCMS\Front\Services\LlmsService;
+use InnoCMS\Front\Services\RobotsService;
 
 class SettingController
 {
@@ -51,6 +53,15 @@ class SettingController
             $oldAdminName = panel_name();
             $newAdminName = $settings['panel_name'] ?? 'panel';
             $settingUrl   = str_replace($oldAdminName, $newAdminName, panel_route('settings.index'));
+
+            // Regenerate environment-specific static files so they always
+            // reflect the just-saved settings and the current environment URLs.
+            // load_settings() early-returns once config('inno') is set,
+            // so reset the in-memory segment to force a fresh DB read.
+            config(['inno' => null]);
+            load_settings();
+            RobotsService::getInstance()->writeFile();
+            LlmsService::getInstance()->writeFile();
 
             return redirect($settingUrl)->with('success', trans('panel/common.updated_success'));
         } catch (Exception $e) {
