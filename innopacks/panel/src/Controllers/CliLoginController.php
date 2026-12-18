@@ -11,6 +11,8 @@ namespace InnoCMS\Panel\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use InnoCMS\Panel\Auth\LoginRateLimiter;
+use InnoCMS\Panel\Auth\TotpManager;
 use InnoCMS\Panel\Requests\LoginRequest;
 
 class CliLoginController extends BaseController
@@ -46,9 +48,31 @@ class CliLoginController extends BaseController
     {
         $callback = session('cli_login_callback', '');
 
-        if (! auth('admin')->attempt($request->validated())) {
+        $credentials = $request->validated();
+        $email       = (string) ($credentials['email'] ?? '');
+        $ip          = (string) $request->ip();
+
+        if (LoginRateLimiter::tooManyPasswordAttempts($email, $ip)) {
+            throw ValidationException::withMessages([
+                'email' => ['Too many login attempts. Please try again later.'],
+            ]);
+        }
+
+        if (! auth('admin')->attempt($credentials)) {
+            LoginRateLimiter::hitPasswordFailure($email, $ip);
+
             throw ValidationException::withMessages([
                 'email' => [trans('auth.failed')],
+            ]);
+        }
+
+        LoginRateLimiter::clearPassword($email, $ip);
+
+        if (TotpManager::isEnabled(auth('admin')->user()) || (bool) config('panel.security.force_2fa', false)) {
+            auth('admin')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => ['Two-factor authentication is required. Please sign in through the panel login.'],
             ]);
         }
 
